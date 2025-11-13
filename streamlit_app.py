@@ -2,115 +2,149 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import altair as alt
-import pydeck as pdk
-from datetime import datetime
+from io import StringIO
 
-st.set_page_config(page_title="Streamlit 요소 예시", layout="wide")
 
-st.title("🎈 Streamlit 페이지 요소 예시 [1]")
+def make_sample_grades(n_students: int = 30) -> pd.DataFrame:
+    np.random.seed(42)
+    students = [f"Student {i+1}" for i in range(n_students)]
+    classes = np.random.choice(["A", "B", "C"], size=n_students)
+    math = np.clip(np.random.normal(70, 12, n_students).round(1), 0, 100)
+    english = np.clip(np.random.normal(65, 15, n_students).round(1), 0, 100)
+    science = np.clip(np.random.normal(72, 10, n_students).round(1), 0, 100)
+    total = (math + english + science) / 3
+    return pd.DataFrame({
+        "Student": students,
+        "Class": classes,
+        "Math": math,
+        "English": english,
+        "Science": science,
+        "Average": total.round(1),
+    })
 
-st.header("기본 텍스트와 마크다운 [2]")
-st.markdown(
-    "이 영역은 일반 텍스트, **강조**, 링크 같은 마크다운을 보여줍니다.\n\n" 
-    "다양한 컨텐츠를 한 페이지에 배치하는 예시입니다."
-)
 
-st.subheader("데이터표와 차트")
-df = pd.DataFrame({
-    "날짜": pd.date_range(start="2025-01-01", periods=20, freq="D"),
-    "값": (np.random.randn(20).cumsum() + 50).round(2),
-})
-df_display = df.copy()
-df_display.index = df_display["날짜"]
-st.dataframe(df_display[["값"]], use_container_width=True)  # [3]
+st.set_page_config(page_title="성적 시각화 앱", layout="wide")
 
-st.line_chart(df.set_index("날짜")["값"]).caption("간단한 라인 차트 예시")  # [4]
+st.title("📊 성적 데이터 시각화 도구")
+st.write("CSV 파일을 업로드하거나 예제 데이터를 사용해 다양한 그래프를 확인하세요.")
 
-chart = alt.Chart(df).mark_area(opacity=0.3).encode(
-    x="날짜:T",
-    y="값:Q",
-)
-st.altair_chart(chart, use_container_width=True)  # [5]
+# --- 파일 업로드 ---
+uploaded = st.file_uploader("CSV 파일 업로드 (예: 성적 데이터)", type=["csv"] ,help="컬럼명에 숫자형 성적(예: Math, English)이 있어야 합니다.")
 
-st.subheader("지도(위치) 예시")
-map_df = pd.DataFrame(
-    np.random.randn(100, 2) / [50, 50] + [37.56, 126.97], columns=["lat", "lon"]
-)
-st.map(map_df)  # [6]
-
-st.subheader("이미지 생성 및 표시")
-img = np.zeros((120, 240, 3), dtype=np.uint8)
-img[..., 0] = np.linspace(0, 255, img.shape[1], dtype=np.uint8)
-img[..., 1] = 120
-st.image(img, caption="프로그램으로 생성한 예시 이미지")  # [7]
-
-st.subheader("사용자 입력 위젯")
-col1, col2, col3 = st.columns(3)
-with col1:
-    name = st.text_input("이름 입력", placeholder="홍길동")  # [8]
-    agree = st.checkbox("약관에 동의합니다")  # [9]
-with col2:
-    option = st.selectbox("옵션 선택", ["옵션 A", "옵션 B", "옵션 C"])  # [10]
-    n = st.slider("수량", 0, 100, 10)  # [11]
-with col3:
-    date = st.date_input("날짜 선택", datetime.today())  # [12]
-    upload = st.file_uploader("파일 업로드")  # [13]
-
-st.subheader("대시보드/레이아웃 및 상태 표시")
-metric_col1, metric_col2, metric_col3 = st.columns(3)
-metric_col1.metric("매출", "$12.4k", "+5%")  # [14]
-metric_col2.metric("활성 사용자", "1,024")  # [15]
-metric_col3.metric("에러율", "0.3%", "-0.02%")  # [16]
-
-with st.expander("추가 옵션 (토글 가능한 섹션)"):
-    st.write("여기는 확장 가능한 영역입니다.")  # [17]
-
-with st.form("입력폼 예시"):
-    submitted_text = st.text_area("설명 입력", "간단한 설명을 입력하세요...")  # [18]
-    submitted = st.form_submit_button("제출")
-    if submitted:
-        st.success("폼이 제출되었습니다.")
-
-st.subheader("상호작용 예시: 버튼, 진행바, 스피너")
-if st.button("작업 시작"):
-    with st.spinner("처리 중..."):
-        for i in range(100):
-            st.progress(i + 1)
-    st.success("완료!")  # [19]
-
-st.subheader("코드 / JSON / 다운로드")
-st.code("print('Hello Streamlit')", language="python")  # [20]
-st.json({"이름": name or "(미입력)", "옵션": option})  # [21]
-
-csv = df.to_csv(index=False).encode("utf-8")
-st.download_button("CSV 다운로드", csv, file_name="sample.csv", mime="text/csv")  # [22]
+if uploaded is not None:
+    try:
+        df = pd.read_csv(uploaded)
+    except Exception:
+        # try with different encodings
+        uploaded.seek(0)
+        df = pd.read_csv(uploaded, encoding="utf-8", engine="python")
+else:
+    st.info("업로드된 파일이 없어 예제 성적 데이터를 사용합니다. 직접 업로드하면 그 데이터로 시각화됩니다.")
+    df = make_sample_grades(40)
 
 st.markdown("---")
-st.header("각주 (Footnotes)")
-st.markdown(
-    """
-- [1] 페이지의 제목 요소 예시입니다 (큰 제목).
-- [2] 마크다운/텍스트 영역 — 설명이나 문서화에 사용합니다.
-- [3] `st.dataframe`은 상호작용 가능한 표를 표시합니다.
-- [4] `st.line_chart`는 빠른 시계열 시각화에 적합합니다.
-- [5] `altair` 차트는 복잡한 시각화 제어가 가능합니다.
-- [6] `st.map`은 위도/경도 포인트를 빠르게 그립니다.
-- [7] 이미지는 배열이나 URL로 표시할 수 있습니다.
-- [8] `st.text_input`은 단일 줄 텍스트 입력입니다.
-- [9] `st.checkbox`는 불리언 토글을 제공합니다.
-- [10] `st.selectbox`는 단일 선택 드롭다운입니다.
-- [11] `st.slider`는 범위/숫자 입력을 직관적으로 제공합니다.
-- [12] `st.date_input`으로 날짜를 선택할 수 있습니다.
-- [13] `st.file_uploader`로 파일을 받아 처리할 수 있습니다.
-- [14-16] `st.metric`은 KPI 같은 요약숫자 표시용입니다.
-- [17] `st.expander`로 보조 정보를 숨기거나 표시합니다.
-- [18] `st.form`은 여러 입력을 묶어 일괄 제출할 때 사용합니다.
-- [19] 버튼/스피너/진행바 조합으로 작업 피드백을 줄 수 있습니다.
-- [20] `st.code`로 코드 블록을 보여줍니다.
-- [21] `st.json`은 JSON 데이터를 보기 좋게 렌더링합니다.
-- [22] `st.download_button`으로 생성한 데이터를 다운로드하게 합니다.
-"""
-)
+st.subheader("데이터 미리보기")
+st.dataframe(df.head(100), use_container_width=True)
 
-st.caption("이 예시는 단일 페이지에 배치할 수 있는 대표적 요소들의 모음입니다.")
+# Helper lists
+numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
+categorical_cols = df.select_dtypes(exclude=[np.number]).columns.tolist()
+
+tabs = st.tabs(["Histogram", "Bar", "Scatter", "Boxplot"])
+
+# Histogram tab
+with tabs[0]:
+    st.header("히스토그램")
+    if not numeric_cols:
+        st.warning("숫자형 컬럼이 없습니다. CSV를 확인하거나 숫자형 컬럼을 추가하세요.")
+    else:
+        col = st.selectbox("히스토그램 변수 선택", options=numeric_cols, key="hist_col")
+        bins = st.slider("빈 개수", 5, 100, 20, key="hist_bins")
+        chart = alt.Chart(df).mark_bar().encode(
+            alt.X(f"{col}:Q", bin=alt.Bin(maxbins=bins)),
+            y="count()",
+            tooltip=[col, alt.Tooltip('count()', title='Count')],
+        ).properties(width=700, height=400)
+        st.altair_chart(chart, use_container_width=True)
+
+# Bar tab
+with tabs[1]:
+    st.header("막대그래프")
+    if not categorical_cols:
+        st.warning("범주형(문자열) 컬럼이 없습니다. 그룹화할 컬럼이 필요합니다.")
+    else:
+        x_col = st.selectbox("X (범주) 선택", options=categorical_cols, key="bar_x")
+        agg_option = st.selectbox("집계 방식", ["count", "mean", "sum"], key="bar_agg")
+        y_candidates = numeric_cols if numeric_cols else []
+        y_col = st.selectbox("Y (숫자) 선택 (mean/sum 용)", options=[None] + y_candidates, key="bar_y")
+        if agg_option == "count":
+            agg_df = df.groupby(x_col).size().reset_index(name="count")
+            chart = alt.Chart(agg_df).mark_bar().encode(
+                x=alt.X(f"{x_col}:N", sort="-y"),
+                y=alt.Y("count:Q"),
+                tooltip=[x_col, "count"],
+            )
+        else:
+            if not y_col:
+                st.warning("mean 또는 sum을 선택하려면 Y(숫자) 컬럼을 선택하세요.")
+                chart = None
+            else:
+                if agg_option == "mean":
+                    agg_df = df.groupby(x_col)[y_col].mean().reset_index()
+                    y_field = f"{y_col} mean"
+                else:
+                    agg_df = df.groupby(x_col)[y_col].sum().reset_index()
+                    y_field = f"{y_col} sum"
+                agg_df = agg_df.rename(columns={y_col: y_field})
+                chart = alt.Chart(agg_df).mark_bar().encode(
+                    x=alt.X(f"{x_col}:N", sort="-y"),
+                    y=alt.Y(f"{y_field}:Q"),
+                    tooltip=[x_col, y_field],
+                )
+        if 'chart' in locals() and chart is not None:
+            st.altair_chart(chart.properties(width=700, height=400), use_container_width=True)
+
+# Scatter tab
+with tabs[2]:
+    st.header("산점도")
+    if len(numeric_cols) < 2:
+        st.warning("산점도에는 최소 2개의 숫자형 컬럼이 필요합니다.")
+    else:
+        x = st.selectbox("X 축 (숫자)", options=numeric_cols, key="scatter_x")
+        y = st.selectbox("Y 축 (숫자)", options=[c for c in numeric_cols if c != x], key="scatter_y")
+        color = None
+        if categorical_cols:
+            color = st.selectbox("색상 그룹(선택)", options=[None] + categorical_cols, key="scatter_color")
+        point_size = st.slider("포인트 크기", 10, 200, 60, key="scatter_size")
+        enc = {
+            "x": alt.X(f"{x}:Q"),
+            "y": alt.Y(f"{y}:Q"),
+            "tooltip": [x, y],
+        }
+        if color:
+            enc["color"] = alt.Color(f"{color}:N")
+            enc["tooltip"].append(color)
+        chart = alt.Chart(df).mark_circle(size=point_size, opacity=0.7).encode(**enc).interactive()
+        st.altair_chart(chart.properties(width=700, height=500), use_container_width=True)
+
+# Boxplot tab
+with tabs[3]:
+    st.header("상자그림(Boxplot)")
+    if not numeric_cols:
+        st.warning("숫자형 컬럼이 없습니다.")
+    else:
+        val = st.selectbox("값(숫자) 선택", options=numeric_cols, key="box_val")
+        group = None
+        if categorical_cols:
+            group = st.selectbox("그룹(선택)", options=[None] + categorical_cols, key="box_group")
+        if group:
+            chart = alt.Chart(df).mark_boxplot().encode(x=alt.X(f"{group}:N"), y=alt.Y(f"{val}:Q"))
+        else:
+            # single column boxplot
+            chart = alt.Chart(df).mark_boxplot().encode(y=alt.Y(f"{val}:Q"))
+        st.altair_chart(chart.properties(width=700, height=400), use_container_width=True)
+
+st.markdown("---")
+st.caption("업로드된 CSV의 컬럼을 기반으로 각 탭에서 자동으로 변수 선택 UI가 나타나고, 선택 즉시 그래프가 갱신됩니다.")
+
 
